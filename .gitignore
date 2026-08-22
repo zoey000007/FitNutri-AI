@@ -1,0 +1,37 @@
+# 依赖
+node_modules/
+*/node_modules/
+
+# 构建产物
+dist/
+build/
+*/dist/
+*/build/
+
+# 环境变量
+.env
+*/.env
+!.env.example
+
+# 数据库文件
+*.sqlite
+*.db
+backend/data/
+
+# 日志
+logs/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 上传文件
+uploads/
+.uploads/
