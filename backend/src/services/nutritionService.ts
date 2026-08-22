@@ -275,6 +275,190 @@ export const nutritionService = {
   },
 
   /**
+   * 饮食评分系统 —— 对单餐营养质量打分 A/B/C/D
+   *
+   * 评分维度：
+   *   1. 蛋白质充足度（20-40g为优秀，<10g扣分）
+   *   2. 脂肪合理度（10-30g为合理，>40g扣分）
+   *   3. 碳水平衡度（30-80g为合理，>100g扣分）
+   *   4. 纤维含量（>5g为优秀，0g扣分）
+   *   5. 钠控制（<800mg为优秀，>1500mg扣分）
+   *   6. 蔬菜多样性（3种以上为优秀）
+   *   7. 热量合理度（300-800kcal为合理单餐，>1000kcal扣分）
+   */
+  calculateMealScore(foods: FoodItem[], nutrition: NutritionData): {
+    grade: 'A' | 'B' | 'C' | 'D';
+    score: number;
+    reasons: string[];
+    highlights: string[];
+  } {
+    let score = 100;
+    const reasons: string[] = [];
+    const highlights: string[] = [];
+
+    const calories = Number(nutrition.calories) || 0;
+    const protein = Number(nutrition.protein_g) || 0;
+    const fat = Number(nutrition.fat_g) || 0;
+    const carb = Number(nutrition.carb_g) || 0;
+    const fiber = Number(nutrition.fiber_g) || 0;
+    const sodium = Number(nutrition.sodium_mg) || 0;
+
+    // 1. 蛋白质评分
+    if (protein >= 20 && protein <= 40) {
+      highlights.push('蛋白质含量充足');
+      score += 0;
+    } else if (protein >= 15) {
+      score -= 5;
+      reasons.push('蛋白质略低');
+    } else if (protein < 10) {
+      score -= 15;
+      reasons.push('蛋白质不足，建议增加肉类/蛋类');
+    } else if (protein > 50) {
+      score -= 5;
+      reasons.push('蛋白质偏高');
+    }
+
+    // 2. 脂肪评分
+    if (fat > 40) {
+      score -= 15;
+      reasons.push('脂肪含量过高');
+    } else if (fat > 30) {
+      score -= 8;
+      reasons.push('脂肪略高');
+    } else if (fat >= 5 && fat <= 25) {
+      highlights.push('脂肪控制合理');
+    }
+
+    // 3. 碳水评分
+    if (carb > 100) {
+      score -= 12;
+      reasons.push('碳水过高');
+    } else if (carb > 80) {
+      score -= 6;
+      reasons.push('碳水略高');
+    }
+
+    // 4. 纤维评分
+    if (fiber >= 5) {
+      highlights.push('膳食纤维丰富');
+    } else if (fiber < 1) {
+      score -= 10;
+      reasons.push('缺乏膳食纤维');
+    }
+
+    // 5. 钠评分
+    if (sodium > 1500) {
+      score -= 15;
+      reasons.push('钠含量过高');
+    } else if (sodium > 800) {
+      score -= 8;
+      reasons.push('钠含量偏高');
+    } else if (sodium <= 500 && sodium > 0) {
+      highlights.push('钠控制良好');
+    }
+
+    // 6. 蔬菜多样性
+    const vegetableKeywords = ['菜', '蔬', '西兰花', '菠菜', '生菜', '白菜', '番茄', '胡萝卜', '彩椒', '黄瓜', '茄子', '豆角', '蘑菇', '木耳', '芦笋', '秋葵', '芹菜'];
+    const vegetableCount = foods.filter(f => vegetableKeywords.some(kw => f.food_name.includes(kw))).length;
+    if (vegetableCount >= 3) {
+      highlights.push('蔬菜种类丰富');
+    } else if (vegetableCount === 0 && foods.length > 0) {
+      score -= 10;
+      reasons.push('缺少蔬菜');
+    }
+
+    // 7. 热量合理度
+    if (calories > 1000) {
+      score -= 12;
+      reasons.push('单餐热量过高');
+    } else if (calories < 100 && foods.length > 0) {
+      score -= 5;
+      reasons.push('热量偏低');
+    }
+
+    // 确定等级
+    let grade: 'A' | 'B' | 'C' | 'D';
+    if (score >= 85) grade = 'A';
+    else if (score >= 70) grade = 'B';
+    else if (score >= 55) grade = 'C';
+    else grade = 'D';
+
+    score = Math.max(0, Math.min(100, score));
+
+    return { grade, score, reasons, highlights };
+  },
+
+  /**
+   * 智能饮食推荐 —— 基于当日已摄入营养推荐下一餐
+   *
+   * 算法逻辑：
+   *   1. 计算剩余营养配额
+   *   2. 根据缺口推荐具体菜品类型
+   *   3. 生成推荐文案
+   */
+  generateSmartRecommendation(
+    consumed: { calories: number; protein_g: number; fat_g: number; carb_g: number },
+    quota: { daily_calories: number; daily_protein_g: number; daily_fat_g: number; daily_carb_g: number },
+    mealCount: number
+  ): {
+    recommendation: string;
+    targetNutrition: { calories: number; protein_g: number; fat_g: number; carb_g: number };
+    foodTypes: string[];
+  } {
+    const remainingCalories = Math.max(0, quota.daily_calories - consumed.calories);
+    const remainingProtein = Math.max(0, quota.daily_protein_g - consumed.protein_g);
+    const remainingFat = Math.max(0, quota.daily_fat_g - consumed.fat_g);
+    const remainingCarb = Math.max(0, quota.daily_carb_g - consumed.carb_g);
+
+    // 估算剩余餐次数（假设一天4餐）
+    const remainingMeals = Math.max(1, 4 - mealCount);
+    const targetCalories = Math.round(remainingCalories / remainingMeals);
+    const targetProtein = Math.round(remainingProtein / remainingMeals * 10) / 10;
+    const targetFat = Math.round(remainingFat / remainingMeals * 10) / 10;
+    const targetCarb = Math.round(remainingCarb / remainingMeals * 10) / 10;
+
+    const foodTypes: string[] = [];
+    let recommendation = '';
+
+    if (remainingProtein > 20) {
+      foodTypes.push('鸡胸肉', '瘦牛肉', '鸡蛋', '三文鱼', '虾仁', '豆腐');
+      recommendation += '蛋白质还需补充，推荐富含优质蛋白的食物。';
+    }
+    if (remainingFat > 15) {
+      foodTypes.push('牛油果', '坚果', '三文鱼');
+      recommendation += '可适当摄入健康脂肪。';
+    }
+    if (remainingCarb > 40) {
+      foodTypes.push('糙米饭', '红薯', '全麦面包', '燕麦');
+      recommendation += '碳水配额充足，可选择优质碳水。';
+    }
+    if (remainingFat < 5 && remainingCarb < 20 && remainingProtein < 10) {
+      foodTypes.push('蔬菜沙拉', '清汤', '蒸蛋');
+      recommendation = '今日营养配额已基本达标，建议下一餐以清淡蔬菜为主，控制总热量。';
+    } else if (remainingCalories < 200) {
+      foodTypes.push('蔬菜', '黄瓜', '番茄');
+      recommendation = '今日热量配额所剩不多，建议下一餐以低热量蔬菜为主。';
+    }
+    if (!recommendation) {
+      recommendation = `下一餐建议摄入约${targetCalories}kcal，蛋白质${targetProtein}g，脂肪${targetFat}g，碳水${targetCarb}g。`;
+    }
+
+    // 去重
+    const uniqueFoodTypes = [...new Set(foodTypes)];
+
+    return {
+      recommendation,
+      targetNutrition: {
+        calories: targetCalories,
+        protein_g: targetProtein,
+        fat_g: targetFat,
+        carb_g: targetCarb,
+      },
+      foodTypes: uniqueFoodTypes.slice(0, 6),
+    };
+  },
+
+  /**
    * 根据食物列表生成分析摘要文案
    */
   generateAnalysisSummary(foods: FoodItem[], nutrition: NutritionData): string {

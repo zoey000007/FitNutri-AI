@@ -63,6 +63,8 @@ export const mealService = {
     foods: AIRecognitionResult['foods'];
     analysis: AIRecognitionResult['analysis'];
     daily_gap: any;
+    meal_score: { grade: string; score: number; reasons: string[]; highlights: string[] };
+    smart_recommendation: { recommendation: string; targetNutrition: any; foodTypes: string[] };
   }> {
     logger.info(`[MealService] 用户 ${userId} 开始识餐 type=${mealType}`);
 
@@ -122,11 +124,34 @@ export const mealService = {
 
     logger.info(`[MealService] 用户 ${userId} 识餐完成 meal_id=${meal.id} foods=${aiResult.foods.length}`);
 
+    // 8. 计算饮食评分
+    const mealScore = nutritionService.calculateMealScore(aiResult.foods, nutrition);
+
+    // 9. 生成智能饮食推荐
+    const todayMealsForRec = await MealModel.findByUserAndDate(userId, getTodayStr());
+    const smartRec = nutritionService.generateSmartRecommendation(
+      {
+        calories: Number(dailySummary.total_calories) || 0,
+        protein_g: Number(dailySummary.total_protein_g) || 0,
+        fat_g: Number(dailySummary.total_fat_g) || 0,
+        carb_g: Number(dailySummary.total_carb_g) || 0,
+      },
+      {
+        daily_calories: Number(user.daily_calories),
+        daily_protein_g: Number(user.daily_protein_g),
+        daily_fat_g: Number(user.daily_fat_g),
+        daily_carb_g: Number(user.daily_carb_g),
+      },
+      todayMealsForRec.length
+    );
+
     return {
       meal,
       foods: aiResult.foods,
       analysis: aiResult.analysis,
       daily_gap: dailyGap,
+      meal_score: mealScore,
+      smart_recommendation: smartRec,
     };
   },
 
@@ -215,11 +240,12 @@ export const mealService = {
   /**
    * 校准餐次食物（人工修正识别结果）
    * 先删除原有食物明细，再插入新的食物列表，最后重新汇总营养
+   * 校准后重新计算饮食评分和智能推荐
    *
    * @param userId 用户 ID
    * @param mealId 餐次 ID
    * @param foods 新的食物列表
-   * @returns 更新后的餐次信息 + 当日缺口
+   * @returns 更新后的餐次信息 + 当日缺口 + 饮食评分 + 智能推荐
    */
   async calibrateMeal(
     userId: number,
@@ -229,6 +255,8 @@ export const mealService = {
     meal: MealRow;
     foods: MealItemRow[];
     daily_gap: any;
+    meal_score: { grade: string; score: number; reasons: string[]; highlights: string[] };
+    smart_recommendation: { recommendation: string; targetNutrition: any; foodTypes: string[] };
   }> {
     logger.info(`[MealService] 用户 ${userId} 校准餐次 meal_id=${mealId} foods=${foods.length}`);
 
@@ -284,10 +312,46 @@ export const mealService = {
 
     logger.info(`[MealService] 餐次校准完成 meal_id=${mealId} foods=${foods.length}`);
 
+    // 8. 重新计算饮食评分（基于校准后的食物列表）
+    const mealScore = nutritionService.calculateMealScore(foods, nutrition);
+
+    // 9. 重新生成智能饮食推荐（基于校准后的当日累计营养）
+    let smartRec = null;
+    if (user && user.daily_calories > 0) {
+      const todayMealsForRec = await MealModel.findByUserAndDate(userId, meal.meal_date);
+      const dailySummaryForRec = await MealModel.getDailyNutritionSummary(userId, meal.meal_date);
+      smartRec = nutritionService.generateSmartRecommendation(
+        {
+          calories: Number(dailySummaryForRec.total_calories) || 0,
+          protein_g: Number(dailySummaryForRec.total_protein_g) || 0,
+          fat_g: Number(dailySummaryForRec.total_fat_g) || 0,
+          carb_g: Number(dailySummaryForRec.total_carb_g) || 0,
+        },
+        {
+          daily_calories: Number(user.daily_calories),
+          daily_protein_g: Number(user.daily_protein_g),
+          daily_fat_g: Number(user.daily_fat_g),
+          daily_carb_g: Number(user.daily_carb_g),
+        },
+        todayMealsForRec.length
+      );
+    }
+
+    // 如果 smartRec 为 null（用户未设置配额），提供默认值
+    if (!smartRec) {
+      smartRec = {
+        recommendation: '请先完善个人档案以获取个性化饮食推荐。',
+        targetNutrition: { calories: 0, protein_g: 0, fat_g: 0, carb_g: 0 },
+        foodTypes: [],
+      };
+    }
+
     return {
       meal: updatedMeal,
       foods: newItems,
       daily_gap: dailyGap,
+      meal_score: mealScore,
+      smart_recommendation: smartRec,
     };
   },
 };

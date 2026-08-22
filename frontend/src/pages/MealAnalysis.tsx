@@ -26,6 +26,9 @@ import {
   Save,
   RotateCcw,
   Sparkles,
+  Award,
+  Target,
+  TrendingUp,
 } from 'lucide-react';
 import { useMealStore } from '../store/mealStore';
 import { aiApi } from '../services/api';
@@ -34,11 +37,177 @@ import Button from '../components/ui/Button';
 import ImageUploader from '../components/ImageUploader';
 import ProgressBar from '../components/ui/ProgressBar';
 import { MEAL_TYPE_LABELS, COMMON_FOODS } from '../utils/constants';
-import type { FoodItem, MealType } from '../types';
+import type { FoodItem, MealType, MealScore, SmartRecommendation } from '../types';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
 
 const mealTypes: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+/**
+ * 饮食评分卡片组件
+ * 展示 A/B/C/D 等级、数值分数、亮点和扣分原因
+ */
+function MealScoreCard({ score }: { score: MealScore }) {
+  // 根据等级选择配色方案
+  const gradeConfig: Record<string, { bg: string; text: string; ring: string; label: string }> = {
+    A: { bg: 'bg-mint-500', text: 'text-mint-600 dark:text-mint-400', ring: 'ring-mint-300 dark:ring-mint-600', label: '优秀' },
+    B: { bg: 'bg-blue-500', text: 'text-blue-600 dark:text-blue-400', ring: 'ring-blue-300 dark:ring-blue-600', label: '良好' },
+    C: { bg: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-300 dark:ring-amber-600', label: '一般' },
+    D: { bg: 'bg-red-500', text: 'text-red-600 dark:text-red-400', ring: 'ring-red-300 dark:ring-red-600', label: '需改善' },
+  };
+
+  const config = gradeConfig[score.grade] || gradeConfig['C'];
+
+  return (
+    <Card padding="md" className="overflow-hidden">
+      <div className="flex items-center gap-2 mb-4">
+        <Award className="h-5 w-5 text-mint-500" />
+        <h3 className="text-base font-bold text-dark-800 dark:text-white">饮食评分</h3>
+      </div>
+
+      <div className="flex items-center gap-4 mb-4">
+        {/* 等级圆形徽章 */}
+        <div className="flex-shrink-0 relative">
+          <div className={clsx(
+            'w-16 h-16 rounded-full flex items-center justify-center text-white text-2xl font-bold shadow-lg',
+            config.bg
+          )}>
+            {score.grade}
+          </div>
+          {/* 分数环效果（通过外层 border 模拟） */}
+          <div className={clsx(
+            'absolute inset-0 rounded-full border-4 border-transparent',
+            config.ring
+          )} style={{ transform: 'scale(1.15)' }} />
+        </div>
+
+        {/* 分数和评级标签 */}
+        <div className="flex-1">
+          <div className="flex items-baseline gap-2">
+            <span className={clsx('text-3xl font-bold', config.text)}>{score.score}</span>
+            <span className="text-sm text-dark-400">/ 100 分</span>
+          </div>
+          <span className={clsx('text-sm font-medium', config.text)}>{config.label}</span>
+        </div>
+
+        {/* 分数进度条 */}
+        <div className="hidden sm:block flex-1 max-w-[200px]">
+          <div className="h-2 rounded-full bg-dark-100 dark:bg-dark-800 overflow-hidden">
+            <div
+              className={clsx('h-full rounded-full transition-all duration-700', config.bg)}
+              style={{ width: `${score.score}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* 亮点标签 */}
+      {score.highlights.length > 0 && (
+        <div className="mb-3">
+          <p className="text-xs font-medium text-mint-600 dark:text-mint-400 mb-1.5 flex items-center gap-1">
+            <Check className="h-3.5 w-3.5" />
+            亮点
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {score.highlights.map((item, idx) => (
+              <span
+                key={`hl${idx}`}
+                className="px-2.5 py-1 rounded-full text-xs font-medium bg-mint-50 dark:bg-mint-900/20 text-mint-700 dark:text-mint-300 border border-mint-200 dark:border-mint-800/50"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 扣分原因 */}
+      {score.reasons.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1.5 flex items-center gap-1">
+            <AlertCircle className="h-3.5 w-3.5" />
+            改进建议
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {score.reasons.map((item, idx) => (
+              <span
+                key={`rs${idx}`}
+                className="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50"
+              >
+                {item}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * 智能饮食推荐卡片组件
+ * 基于当日已摄入营养推荐下一餐的目标营养和食材类型
+ */
+function SmartRecommendationCard({ recommendation }: { recommendation: SmartRecommendation }) {
+  const target = recommendation.targetNutrition;
+
+  return (
+    <Card padding="md" className="bg-gradient-to-br from-blue-50 to-white dark:from-blue-900/10 dark:to-dark-900 border-blue-200 dark:border-blue-800/50">
+      <div className="flex items-center gap-2 mb-3">
+        <Target className="h-5 w-5 text-blue-500" />
+        <h3 className="text-base font-bold text-dark-800 dark:text-white">智能饮食推荐</h3>
+        <span className="ml-auto text-xs text-dark-400 flex items-center gap-1">
+          <TrendingUp className="h-3.5 w-3.5" />
+          下一餐建议
+        </span>
+      </div>
+
+      {/* 推荐文案 */}
+      <p className="text-sm text-dark-600 dark:text-dark-300 leading-relaxed mb-4">
+        {recommendation.recommendation}
+      </p>
+
+      {/* 下一餐目标营养 */}
+      {target && (
+        <div className="grid grid-cols-4 gap-2 mb-4">
+          {[
+            { label: '热量', value: target.calories, unit: 'kcal', color: 'text-orange-500' },
+            { label: '蛋白质', value: target.protein_g, unit: 'g', color: 'text-mint-600' },
+            { label: '脂肪', value: target.fat_g, unit: 'g', color: 'text-amber-500' },
+            { label: '碳水', value: target.carb_g, unit: 'g', color: 'text-indigo-500' },
+          ].map((item) => (
+            <div key={item.label} className="text-center p-2 rounded-lg bg-white/60 dark:bg-dark-800/50">
+              <p className={clsx('text-lg font-bold', item.color)}>
+                {Number(item.value).toFixed(item.unit === 'kcal' ? 0 : 1)}
+              </p>
+              <p className="text-xs text-dark-400">{item.label}</p>
+              <p className="text-[10px] text-dark-400">{item.unit}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 推荐食材 */}
+      {recommendation.foodTypes.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-dark-500 dark:text-dark-400 mb-2">
+            推荐食材
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {recommendation.foodTypes.map((food, idx) => (
+              <span
+                key={idx}
+                className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50"
+              >
+                {food}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export default function MealAnalysis() {
   const navigate = useNavigate();
@@ -440,11 +609,18 @@ export default function MealAnalysis() {
 
           {/* 营养汇总 */}
           {displayTotals && (
-            <Card padding="md">
-              <h3 className="text-base font-bold text-dark-800 dark:text-white mb-4">
-                {isCalibrating ? '校准后营养' : '本餐营养汇总'}
-              </h3>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card padding="md" className="bg-gradient-to-br from-white to-dark-50 dark:from-dark-900 dark:to-dark-950">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-bold text-dark-800 dark:text-white">
+                  {isCalibrating ? '校准后营养' : '本餐营养汇总'}
+                </h3>
+                {displayTotals.calories > 0 && !isCalibrating && (
+                  <span className="text-xs text-dark-400">
+                    宏量比 P{Math.round(displayTotals.protein_g * 4 / displayTotals.calories * 100)}% · F{Math.round(displayTotals.fat_g * 9 / displayTotals.calories * 100)}% · C{Math.round(displayTotals.carb_g * 4 / displayTotals.calories * 100)}%
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
                 {[
                   { label: '热量', value: displayTotals.calories, unit: 'kcal', icon: Flame, color: 'text-orange-500', bg: 'bg-orange-100 dark:bg-orange-900/20' },
                   { label: '蛋白质', value: displayTotals.protein_g, unit: 'g', icon: Beef, color: 'text-mint-600', bg: 'bg-mint-100 dark:bg-mint-900/20' },
@@ -463,7 +639,32 @@ export default function MealAnalysis() {
                   </div>
                 ))}
               </div>
+              {/* 宏量营养素比例条 */}
+              {displayTotals.calories > 0 && (
+                <div className="flex h-2 rounded-full overflow-hidden bg-dark-100 dark:bg-dark-800">
+                  <div
+                    className="macro-bar bg-mint-500"
+                    style={{ width: `${Math.min(100, (displayTotals.protein_g * 4 / displayTotals.calories) * 100)}%` }}
+                    title={`蛋白质 ${Math.round(displayTotals.protein_g * 4 / displayTotals.calories * 100)}%`}
+                  />
+                  <div
+                    className="macro-bar bg-amber-400"
+                    style={{ width: `${Math.min(100, (displayTotals.fat_g * 9 / displayTotals.calories) * 100)}%` }}
+                    title={`脂肪 ${Math.round(displayTotals.fat_g * 9 / displayTotals.calories * 100)}%`}
+                  />
+                  <div
+                    className="macro-bar bg-indigo-500"
+                    style={{ width: `${Math.min(100, (displayTotals.carb_g * 4 / displayTotals.calories) * 100)}%` }}
+                    title={`碳水 ${Math.round(displayTotals.carb_g * 4 / displayTotals.calories * 100)}%`}
+                  />
+                </div>
+              )}
             </Card>
+          )}
+
+          {/* 饮食评分卡片（非校准模式显示） */}
+          {!isCalibrating && recognizeResult.meal_score && (
+            <MealScoreCard score={recognizeResult.meal_score} />
           )}
 
           {/* 食物明细（校准模式可编辑） */}
@@ -488,9 +689,10 @@ export default function MealAnalysis() {
                 <div
                   key={idx}
                   className={clsx(
-                    'p-3 rounded-xl bg-dark-50 dark:bg-dark-850',
+                    'food-card food-item-enter',
                     isCalibrating && 'ring-1 ring-mint-300 dark:ring-mint-700/50'
                   )}
+                  style={{ animationDelay: `${idx * 0.05}s` }}
                 >
                   <div className="flex items-center justify-between mb-2">
                     {isCalibrating ? (
@@ -567,14 +769,44 @@ export default function MealAnalysis() {
                   : recognizeResult.analysis.suggestions}
               </p>
               {typeof recognizeResult.analysis !== 'string' && (
-                <div className="flex flex-wrap gap-2">
-                  {recognizeResult.analysis.excess_nutrients?.map((item, idx) => (
-                    <span key={`e${idx}`} className="tag tag-danger">{item} 超标</span>
-                  ))}
-                  {recognizeResult.analysis.lacking_nutrients?.map((item, idx) => (
-                    <span key={`l${idx}`} className="tag tag-warning">{item} 不足</span>
-                  ))}
-                </div>
+                <>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {recognizeResult.analysis.excess_nutrients?.map((item, idx) => (
+                      <span key={`e${idx}`} className="tag tag-danger">{item} 超标</span>
+                    ))}
+                    {recognizeResult.analysis.lacking_nutrients?.map((item, idx) => (
+                      <span key={`l${idx}`} className="tag tag-warning">{item} 不足</span>
+                    ))}
+                  </div>
+                  {/* 健康提醒 */}
+                  {recognizeResult.analysis.health_alerts && recognizeResult.analysis.health_alerts.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-dark-500 dark:text-dark-400 flex items-center gap-1">
+                        <Lightbulb className="h-3.5 w-3.5" />
+                        健康提醒
+                      </p>
+                      {recognizeResult.analysis.health_alerts.map((alert, idx) => (
+                        <div
+                          key={`alert${idx}`}
+                          className={clsx(
+                            'alert-slide-in',
+                            'flex items-start gap-2 p-2.5 rounded-lg text-xs leading-relaxed',
+                            alert.severity === 'warning' && 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50',
+                            alert.severity === 'info' && 'bg-mint-50 dark:bg-mint-900/20 text-mint-700 dark:text-mint-300 border border-mint-200 dark:border-mint-800/50',
+                            alert.severity === 'danger' && 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/50',
+                          )}
+                        >
+                          <span className="flex-shrink-0">
+                            {alert.severity === 'warning' && <AlertCircle className="h-4 w-4 text-amber-500" />}
+                            {alert.severity === 'info' && <Check className="h-4 w-4 text-mint-500" />}
+                            {alert.severity === 'danger' && <AlertCircle className="h-4 w-4 text-red-500" />}
+                          </span>
+                          <span>{alert.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </Card>
           )}
@@ -627,6 +859,11 @@ export default function MealAnalysis() {
                 />
               </div>
             </Card>
+          )}
+
+          {/* 智能饮食推荐卡片（非校准模式显示） */}
+          {!isCalibrating && recognizeResult.smart_recommendation && (
+            <SmartRecommendationCard recommendation={recognizeResult.smart_recommendation} />
           )}
 
           {/* 操作按钮 */}

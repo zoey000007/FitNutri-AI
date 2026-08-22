@@ -72,6 +72,8 @@ export const mealController = {
       items,
       analysis: result.analysis,
       daily_gap: result.daily_gap,
+      meal_score: result.meal_score,
+      smart_recommendation: result.smart_recommendation,
     }, '食物识别成功');
   },
 
@@ -206,6 +208,8 @@ export const mealController = {
       meal: result.meal,
       foods: result.foods,
       daily_gap: result.daily_gap,
+      meal_score: result.meal_score,
+      smart_recommendation: result.smart_recommendation,
     }, '餐次校准成功');
   },
 };

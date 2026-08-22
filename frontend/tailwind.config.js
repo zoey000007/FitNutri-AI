@@ -52,6 +52,8 @@ export default {
         'pulse-slow': 'pulse 3s ease-in-out infinite',
         'spin-slow': 'spin 2s linear infinite',
         'bounce-subtle': 'bounceSubtle 1s ease-in-out infinite',
+        'shimmer': 'shimmer 1.5s infinite',
+        'typing-dot': 'typingDot 1.4s ease-in-out infinite',
       },
       keyframes: {
         fadeIn: {
@@ -73,6 +75,14 @@ export default {
         bounceSubtle: {
           '0%, 100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-4px)' },
+        },
+        shimmer: {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(100%)' },
+        },
+        typingDot: {
+          '0%, 60%, 100%': { transform: 'translateY(0)', opacity: '0.4' },
+          '30%': { transform: 'translateY(-6px)', opacity: '1' },
         },
       },
       // 过渡效果

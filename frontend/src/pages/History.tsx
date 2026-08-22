@@ -2,7 +2,8 @@
  * 历史记录页面 —— 按日期浏览所有餐次记录
  * 支持分页、日期范围筛选、查看详情、删除
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   History as HistoryIcon,
   ChevronLeft,
@@ -12,6 +13,8 @@ import {
   Flame,
   Beef,
   Search,
+  Utensils,
+  Camera,
 } from 'lucide-react';
 import { useMealStore } from '../store/mealStore';
 import Card from '../components/ui/Card';
@@ -27,6 +30,7 @@ import dayjs from 'dayjs';
 import type { Meal } from '../types';
 
 export default function History() {
+  const navigate = useNavigate();
   const {
     history,
     historyTotal,
@@ -60,6 +64,25 @@ export default function History() {
   };
 
   const totalPages = Math.ceil(historyTotal / historyPageSize);
+
+  // 按日期分组
+  const groupedHistory = useMemo(() => {
+    const groups: { date: string; meals: typeof history; totalCalories: number; totalProtein: number; totalFat: number; totalCarb: number }[] = [];
+    const map = new Map<string, typeof history>();
+    history.forEach((meal) => {
+      const dateKey = dayjs(meal.meal_date).format('YYYY-MM-DD');
+      if (!map.has(dateKey)) map.set(dateKey, []);
+      map.get(dateKey)!.push(meal);
+    });
+    map.forEach((meals, date) => {
+      const totalCalories = meals.reduce((sum, m) => sum + Number(m.total_calories), 0);
+      const totalProtein = meals.reduce((sum, m) => sum + Number(m.total_protein_g), 0);
+      const totalFat = meals.reduce((sum, m) => sum + Number(m.total_fat_g), 0);
+      const totalCarb = meals.reduce((sum, m) => sum + Number(m.total_carb_g), 0);
+      groups.push({ date, meals, totalCalories, totalProtein, totalFat, totalCarb });
+    });
+    return groups;
+  }, [history]);
 
   const openDetail = (meal: Meal) => {
     setSelectedMeal(meal);
@@ -117,14 +140,53 @@ export default function History() {
           <LoadingSpinner size="lg" text="加载历史记录..." />
         </div>
       ) : history.length === 0 ? (
-        <Card padding="lg" className="text-center py-12">
-          <Calendar className="h-10 w-10 text-dark-300 dark:text-dark-700 mx-auto mb-3" />
-          <p className="text-sm text-dark-400">暂无餐次记录</p>
-          <p className="text-xs text-dark-400 mt-1">去拍照识餐，开始记录你的饮食</p>
+        <Card padding="lg" className="text-center py-16">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-dark-100 dark:bg-dark-800 flex items-center justify-center mb-4">
+            <Utensils className="h-8 w-8 text-dark-300 dark:text-dark-600" />
+          </div>
+          <p className="text-base font-medium text-dark-500 dark:text-dark-400">暂无餐次记录</p>
+          <p className="text-sm text-dark-400 mt-1 mb-4">去拍照识餐，开始记录你的饮食</p>
+          <Button onClick={() => navigate('/recognize')} size="sm">
+            <Camera className="h-4 w-4" />
+            去识餐
+          </Button>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {history.map((meal) => (
+        <div className="space-y-6">
+          {groupedHistory.map((group) => (
+            <div key={group.date}>
+              {/* 日期标题 */}
+              <div className="flex items-center gap-3 mb-2">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-mint-500" />
+                  <span className="text-sm font-bold text-dark-700 dark:text-dark-200">
+                    {dayjs(group.date).format('M月D日 dddd')}
+                  </span>
+                </div>
+                <div className="flex-1 h-px bg-dark-100 dark:bg-dark-800" />
+                <div className="flex items-center gap-3 text-xs text-dark-400">
+                  <span className="flex items-center gap-1">
+                    <Flame className="h-3 w-3 text-orange-500" />
+                    {group.totalCalories.toFixed(0)} kcal
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Beef className="h-3 w-3 text-mint-500" />
+                    {group.totalProtein.toFixed(1)}g
+                  </span>
+                  <span className="text-dark-400">{group.meals.length} 餐</span>
+                </div>
+              </div>
+              {/* 当日宏量营养素比例条 */}
+              {group.totalCalories > 0 && (
+                <div className="flex h-1.5 rounded-full overflow-hidden bg-dark-100 dark:bg-dark-800 mb-3 ml-1 max-w-xs">
+                  <div className="macro-bar bg-mint-500" style={{ width: `${Math.min(100, (group.totalProtein * 4 / group.totalCalories) * 100)}%` }} />
+                  <div className="macro-bar bg-amber-400" style={{ width: `${Math.min(100, (group.totalFat * 9 / group.totalCalories) * 100)}%` }} />
+                  <div className="macro-bar bg-indigo-500" style={{ width: `${Math.min(100, (group.totalCarb * 4 / group.totalCalories) * 100)}%` }} />
+                </div>
+              )}
+              {/* 餐次列表 */}
+              <div className="space-y-3 ml-1">
+          {group.meals.map((meal) => (
             <Card
               key={meal.id}
               hover
@@ -185,6 +247,9 @@ export default function History() {
                 </div>
               </div>
             </Card>
+          ))}
+              </div>
+            </div>
           ))}
         </div>
       )}

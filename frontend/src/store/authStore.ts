@@ -30,11 +30,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (username: string, password: string) => {
     set({ loading: true, error: null });
     try {
-      const data = await authApi.login(username, password);
+      const data = await authApi.login(username, password) as unknown as { token: string; user: User };
       localStorage.setItem(STORAGE_KEYS.TOKEN, data.token);
       set({
         token: data.token,
-        user: data.user as User,
+        user: data.user,
         isAuthenticated: true,
         loading: false,
       });
@@ -47,11 +47,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   register: async (username: string, password: string, email?: string) => {
     set({ loading: true, error: null });
     try {
-      const data = await authApi.register(username, password, email);
+      const data = await authApi.register(username, password, email) as unknown as { token: string; user: User };
       localStorage.setItem(STORAGE_KEYS.TOKEN, data.token);
       set({
         token: data.token,
-        user: data.user as User,
+        user: data.user,
         isAuthenticated: true,
         loading: false,
       });
@@ -70,8 +70,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   fetchUser: async () => {
     if (!get().token) return;
     try {
-      const user = await authApi.getMe();
-      set({ user: user as User });
+      const user = await authApi.getMe() as unknown as User;
+      set({ user });
     } catch (err: any) {
       // Token 失效，清除登录状态
       get().logout();

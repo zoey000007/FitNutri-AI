@@ -116,6 +116,32 @@
     @apply bg-dark-100 dark:bg-dark-800 rounded animate-pulse;
   }
 
+  /* 骨架屏闪烁 */
+  .skeleton-shimmer {
+    @apply relative overflow-hidden bg-dark-100 dark:bg-dark-800 rounded;
+  }
+
+  .skeleton-shimmer::after {
+    content: '';
+    @apply absolute inset-0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.15) 50%,
+      transparent 100%
+    );
+    animation: shimmer 1.5s infinite;
+  }
+
+  .dark .skeleton-shimmer::after {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.05) 50%,
+      transparent 100%
+    );
+  }
+
   /* 标签 */
   .tag {
     @apply inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium;
@@ -135,6 +161,48 @@
 
   .tag-neutral {
     @apply bg-dark-100 text-dark-600 dark:bg-dark-800 dark:text-dark-300;
+  }
+
+  /* 营养素进度条 */
+  .macro-bar {
+    @apply h-1.5 rounded-full transition-all duration-500 ease-out;
+  }
+
+  /* 食物卡片悬浮效果 */
+  .food-card {
+    @apply p-3 rounded-xl bg-dark-50 dark:bg-dark-850 transition-all duration-200 hover:shadow-md hover:bg-dark-100/80 dark:hover:bg-dark-800/80;
+  }
+
+  /* 健康提醒动画 */
+  .alert-slide-in {
+    animation: alertSlideIn 0.3s ease-out;
+  }
+
+  @keyframes alertSlideIn {
+    from {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  /* 食物卡片错位动画 */
+  .food-item-enter {
+    animation: foodItemEnter 0.4s ease-out backwards;
+  }
+
+  @keyframes foodItemEnter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }
 

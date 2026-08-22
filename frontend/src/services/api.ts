@@ -18,6 +18,10 @@ import type {
   ChatMessage,
   User,
   FoodItem,
+  AIAnalysis,
+  NutritionGap,
+  MealScore,
+  SmartRecommendation,
 } from '../types';
 
 // Axios 实例
@@ -146,8 +150,10 @@ export const mealApi = {
       meal: Meal;
       foods: any[];
       items: any[];
-      analysis: any;
-      daily_gap: any;
+      analysis: AIAnalysis;
+      daily_gap: NutritionGap | null;
+      meal_score?: MealScore;
+      smart_recommendation?: SmartRecommendation;
     }>>('/meals/recognize', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       timeout: 120000, // AI 识别可能需要更长时间
@@ -201,6 +207,8 @@ export const mealApi = {
       meal: Meal;
       foods: any[];
       daily_gap: any;
+      meal_score?: MealScore;
+      smart_recommendation?: SmartRecommendation;
     }>>(`/meals/${mealId}/calibrate`, { foods });
     return res.data;
   },
@@ -236,11 +244,11 @@ export const aiApi = {
   },
 
   // AI 查询食物营养数据（校准时手动添加任意食物）
-  searchFood: async (foodName: string) => {
+  searchFood: async (foodName: string): Promise<any> => {
     const res = await api.post<ApiResponse<any>>('/ai/food-search', {
       food_name: foodName,
     });
-    return res.data;
+    return res.data as any;
   },
 };
 

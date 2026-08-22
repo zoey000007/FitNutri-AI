@@ -51,7 +51,7 @@ export default function AIChat() {
   const loadHistory = async () => {
     setHistoryLoading(true);
     try {
-      const data = await aiApi.getHistory(20);
+      const data = await aiApi.getHistory(20) as unknown as ChatMessage[];
       setMessages(data || []);
     } catch {
       // 静默失败
@@ -90,7 +90,7 @@ export default function AIChat() {
         config.apiKey,
         config.apiUrl,
         config.modelName
-      );
+      ) as unknown as ChatMessage;
       setMessages((prev) => [...prev, response]);
     } catch (err: any) {
       // 添加错误消息
@@ -182,16 +182,19 @@ export default function AIChat() {
               </p>
               <div className="mt-6 flex flex-col gap-2 max-w-sm w-full">
                 {[
-                  '今天还可以吃什么来补充蛋白质？',
-                  '我的钠摄入是否超标？',
-                  '增肌期晚餐推荐什么？',
-                ].map((q) => (
+                  { q: '今天还可以吃什么来补充蛋白质？', icon: 'protein' },
+                  { q: '我的钠摄入是否超标？', icon: 'sodium' },
+                  { q: '增肌期晚餐推荐什么？', icon: 'dinner' },
+                  { q: '今天吃了多少热量？', icon: 'calories' },
+                  { q: '推荐一个低脂加餐', icon: 'snack' },
+                ].map((item) => (
                   <button
-                    key={q}
-                    onClick={() => setInput(q)}
-                    className="text-left px-4 py-2.5 rounded-xl bg-dark-50 dark:bg-dark-850 hover:bg-mint-50 dark:hover:bg-mint-900/20 text-sm text-dark-600 dark:text-dark-300 transition-colors"
+                    key={item.q}
+                    onClick={() => setInput(item.q)}
+                    className="text-left px-4 py-2.5 rounded-xl bg-dark-50 dark:bg-dark-850 hover:bg-mint-50 dark:hover:bg-mint-900/20 text-sm text-dark-600 dark:text-dark-300 transition-all hover:translate-x-1 flex items-center gap-2 group"
                   >
-                    {q}
+                    <span className="w-1.5 h-1.5 rounded-full bg-mint-400 group-hover:bg-mint-500 transition-colors" />
+                    {item.q}
                   </button>
                 ))}
               </div>
@@ -249,8 +252,10 @@ export default function AIChat() {
               <div className="w-8 h-8 rounded-lg bg-mint-500 flex items-center justify-center flex-shrink-0">
                 <Bot className="h-4 w-4 text-white" />
               </div>
-              <div className="bg-dark-100 dark:bg-dark-800 rounded-2xl rounded-tl-sm px-4 py-3">
-                <LoadingSpinner size="sm" />
+              <div className="bg-dark-100 dark:bg-dark-800 rounded-2xl rounded-tl-sm px-4 py-4 flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-mint-500 animate-typing-dot" style={{ animationDelay: '0s' }} />
+                <span className="w-2 h-2 rounded-full bg-mint-500 animate-typing-dot" style={{ animationDelay: '0.2s' }} />
+                <span className="w-2 h-2 rounded-full bg-mint-500 animate-typing-dot" style={{ animationDelay: '0.4s' }} />
               </div>
             </div>
           )}

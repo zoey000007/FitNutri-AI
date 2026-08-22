@@ -3,7 +3,7 @@
  */
 import { create } from 'zustand';
 import { mealApi } from '../services/api';
-import type { DailyData, Meal, TrendData, FoodItem, AIAnalysis, NutritionGap } from '../types';
+import type { DailyData, Meal, TrendData, FoodItem, AIAnalysis, NutritionGap, MealScore, SmartRecommendation, PaginatedResponse } from '../types';
 
 interface MealState {
   // 当日完整数据
@@ -17,6 +17,8 @@ interface MealState {
     foods: FoodItem[];
     analysis: AIAnalysis;
     daily_gap: NutritionGap | null;
+    meal_score?: MealScore;
+    smart_recommendation?: SmartRecommendation;
   } | null;
 
   // 历史记录
@@ -56,7 +58,7 @@ export const useMealStore = create<MealState>((set, get) => ({
   fetchDailyData: async (date?: string) => {
     set({ dailyLoading: true });
     try {
-      const data = await mealApi.getDailyData(date);
+      const data = await mealApi.getDailyData(date) as unknown as DailyData;
       set({ dailyData: data, dailyLoading: false });
     } catch (err) {
       set({ dailyLoading: false });
@@ -67,7 +69,14 @@ export const useMealStore = create<MealState>((set, get) => ({
   recognizeMeal: async (file: File, mealType: string) => {
     set({ recognizeLoading: true });
     try {
-      const result = await mealApi.recognizeMeal(file, mealType);
+      const result = await mealApi.recognizeMeal(file, mealType) as unknown as {
+        meal: Meal;
+        foods: FoodItem[];
+        analysis: AIAnalysis;
+        daily_gap: NutritionGap | null;
+        meal_score?: MealScore;
+        smart_recommendation?: SmartRecommendation;
+      };
       set({ recognizeResult: result, recognizeLoading: false });
       // 刷新当日数据
       await get().fetchDailyData();
@@ -80,7 +89,7 @@ export const useMealStore = create<MealState>((set, get) => ({
   fetchHistory: async (page = 1, pageSize = 10, startDate?: string, endDate?: string) => {
     set({ historyLoading: true });
     try {
-      const data = await mealApi.getHistory(page, pageSize, startDate, endDate);
+      const data = await mealApi.getHistory(page, pageSize, startDate, endDate) as unknown as PaginatedResponse<Meal>;
       set({
         history: data.list,
         historyTotal: data.pagination.total,
@@ -97,7 +106,7 @@ export const useMealStore = create<MealState>((set, get) => ({
   fetchTrend: async (days = 7) => {
     set({ trendLoading: true });
     try {
-      const data = await mealApi.getTrend(days);
+      const data = await mealApi.getTrend(days) as unknown as TrendData[];
       set({ trend: data, trendLoading: false });
     } catch (err) {
       set({ trendLoading: false });
@@ -115,20 +124,24 @@ export const useMealStore = create<MealState>((set, get) => ({
   },
 
   calibrateMeal: async (mealId: number, foods: FoodItem[]) => {
-    const result = await mealApi.calibrateMeal(mealId, foods);
-    // 更新识餐结果
-    if (get().recognizeResult && get().recognizeResult.meal.id === mealId) {
+    const result = await mealApi.calibrateMeal(mealId, foods) as unknown as {
+      meal: Meal;
+      foods: FoodItem[];
+      daily_gap: NutritionGap | null;
+      meal_score?: MealScore;
+      smart_recommendation?: SmartRecommendation;
+    };
+    // 更新识餐结果（保留原始 AI 分析，更新校准后的食物、评分和推荐）
+    const current = get().recognizeResult;
+    if (current && current.meal.id === mealId) {
       set({
         recognizeResult: {
+          ...current,
           meal: result.meal,
           foods: result.foods,
-          analysis: {
-            is_balanced: false,
-            excess_nutrients: [],
-            lacking_nutrients: [],
-            suggestions: result.meal.analysis_summary || '',
-          },
           daily_gap: result.daily_gap,
+          meal_score: result.meal_score,
+          smart_recommendation: result.smart_recommendation,
         },
       });
     }

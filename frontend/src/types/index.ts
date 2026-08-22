@@ -35,6 +35,7 @@ export interface AIAnalysis {
   excess_nutrients: string[];
   lacking_nutrients: string[];
   suggestions: string;
+  health_alerts?: { type: string; message: string; severity: 'info' | 'warning' | 'danger' }[];
 }
 
 /** 餐次记录 */
@@ -167,4 +168,24 @@ export interface TrendData {
   total_protein_g: number;
   total_fat_g: number;
   total_carb_g: number;
+}
+
+/** 饮食评分结果（A/B/C/D 等级 + 数值分数 + 亮点/扣分原因） */
+export interface MealScore {
+  grade: 'A' | 'B' | 'C' | 'D';
+  score: number;
+  reasons: string[];    // 扣分原因列表
+  highlights: string[]; // 亮点列表
+}
+
+/** 智能饮食推荐（基于当日已摄入营养推荐下一餐） */
+export interface SmartRecommendation {
+  recommendation: string;   // 推荐文案
+  targetNutrition: {        // 下一餐目标营养
+    calories: number;
+    protein_g: number;
+    fat_g: number;
+    carb_g: number;
+  };
+  foodTypes: string[];      // 推荐食材类型列表
 }

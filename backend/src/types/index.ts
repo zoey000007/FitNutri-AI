@@ -35,6 +35,7 @@ export interface AIRecognitionResult {
     excess_nutrients: string[];
     lacking_nutrients: string[];
     suggestions: string;
+    health_alerts?: { type: string; message: string; severity: 'info' | 'warning' | 'danger' }[];
   };
 }
 
