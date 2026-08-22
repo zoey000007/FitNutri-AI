@@ -17,7 +17,6 @@ export interface MealRow {
   total_fat_g: number;
   total_carb_g: number;
   total_fiber_g: number;
-  total_cholesterol_mg: number;
   total_sodium_mg: number;
   total_potassium_mg: number;
   total_calcium_mg: number;
@@ -59,7 +58,6 @@ export const MealModel = {
         total_fat_g: data.nutrition.fat_g,
         total_carb_g: data.nutrition.carb_g,
         total_fiber_g: data.nutrition.fiber_g,
-        total_cholesterol_mg: data.nutrition.cholesterol_mg,
         total_sodium_mg: data.nutrition.sodium_mg,
         total_potassium_mg: data.nutrition.potassium_mg,
         total_calcium_mg: data.nutrition.calcium_mg,
@@ -141,7 +139,6 @@ export const MealModel = {
         getDb().raw('COALESCE(SUM(total_fat_g), 0) as total_fat_g'),
         getDb().raw('COALESCE(SUM(total_carb_g), 0) as total_carb_g'),
         getDb().raw('COALESCE(SUM(total_fiber_g), 0) as total_fiber_g'),
-        getDb().raw('COALESCE(SUM(total_cholesterol_mg), 0) as total_cholesterol_mg'),
         getDb().raw('COALESCE(SUM(total_sodium_mg), 0) as total_sodium_mg'),
         getDb().raw('COALESCE(SUM(total_potassium_mg), 0) as total_potassium_mg'),
         getDb().raw('COALESCE(SUM(total_calcium_mg), 0) as total_calcium_mg'),
@@ -196,7 +193,6 @@ export const MealModel = {
         total_fat_g: nutrition.fat_g,
         total_carb_g: nutrition.carb_g,
         total_fiber_g: nutrition.fiber_g,
-        total_cholesterol_mg: nutrition.cholesterol_mg,
         total_sodium_mg: nutrition.sodium_mg,
         total_potassium_mg: nutrition.potassium_mg,
         total_calcium_mg: nutrition.calcium_mg,

@@ -29,7 +29,6 @@ export const MealItemModel = {
       fat_g: item.fat_g,
       carb_g: item.carb_g,
       fiber_g: item.fiber_g,
-      cholesterol_mg: item.cholesterol_mg,
       sodium_mg: item.sodium_mg,
       potassium_mg: item.potassium_mg,
       calcium_mg: item.calcium_mg,

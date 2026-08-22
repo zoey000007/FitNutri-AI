@@ -9,7 +9,6 @@ export interface NutritionData {
   fat_g: number;          // 脂肪 g
   carb_g: number;          // 碳水 g
   fiber_g: number;         // 膳食纤维 g
-  cholesterol_mg: number;  // 胆固醇 mg
   sodium_mg: number;       // 钠 mg
   potassium_mg: number;    // 钾 mg
   calcium_mg: number;      // 钙 mg
@@ -68,7 +67,6 @@ export interface DailyNutritionSummary {
   total_fat_g: number;
   total_carb_g: number;
   total_fiber_g: number;
-  total_cholesterol_mg: number;
   total_sodium_mg: number;
   total_potassium_mg: number;
   total_calcium_mg: number;

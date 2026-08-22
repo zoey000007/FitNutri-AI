@@ -4,7 +4,7 @@
  * 核心业务逻辑：
  *   1. 对比当日累计摄入 vs 每日配额
  *   2. 计算剩余营养配额（缺口）
- *   3. 检测超标营养素（如钠、胆固醇）
+ *   3. 检测超标营养素（如钠）
  *   4. 检测缺乏营养素（如膳食纤维、维生素）
  *   5. 自动生成下一餐营养补充建议 + 推荐食材
  */
@@ -20,7 +20,6 @@ interface DailySummary {
   total_fat_g: number;
   total_carb_g: number;
   total_fiber_g: number;
-  total_cholesterol_mg: number;
   total_sodium_mg: number;
   total_potassium_mg: number;
   total_calcium_mg: number;
@@ -119,10 +118,6 @@ export const nutritionService = {
     // 钠超标（日均上限 2000mg）
     if (Number(dailySummary.total_sodium_mg) > NUTRIENT_DRI.sodium_mg.daily_value) {
       excess.push(`钠(${Math.round(Number(dailySummary.total_sodium_mg))}mg)`);
-    }
-    // 胆固醇超标（日均上限 300mg）
-    if (Number(dailySummary.total_cholesterol_mg) > NUTRIENT_DRI.cholesterol_mg.daily_value) {
-      excess.push(`胆固醇(${Math.round(Number(dailySummary.total_cholesterol_mg))}mg)`);
     }
     // 热量超标
     if (consumed.calories > quota.daily_calories) {
@@ -226,7 +221,6 @@ export const nutritionService = {
       fat_g: Number(total.fat_g) || 0,
       carb_g: Number(total.carb_g) || 0,
       fiber_g: Number(total.fiber_g) || 0,
-      cholesterol_mg: Number(total.cholesterol_mg) || 0,
       sodium_mg: Number(total.sodium_mg) || 0,
       potassium_mg: Number(total.potassium_mg) || 0,
       calcium_mg: Number(total.calcium_mg) || 0,
@@ -249,7 +243,6 @@ export const nutritionService = {
       fat_g: 0,
       carb_g: 0,
       fiber_g: 0,
-      cholesterol_mg: 0,
       sodium_mg: 0,
       potassium_mg: 0,
       calcium_mg: 0,
@@ -267,7 +260,6 @@ export const nutritionService = {
       sum.fat_g += Number(food.fat_g) || 0;
       sum.carb_g += Number(food.carb_g) || 0;
       sum.fiber_g += Number(food.fiber_g) || 0;
-      sum.cholesterol_mg += Number(food.cholesterol_mg) || 0;
       sum.sodium_mg += Number(food.sodium_mg) || 0;
       sum.potassium_mg += Number(food.potassium_mg) || 0;
       sum.calcium_mg += Number(food.calcium_mg) || 0;
@@ -290,7 +282,6 @@ export const nutritionService = {
       return '未识别到食物';
     }
 
-    const highCholesterol = nutrition.cholesterol_mg > 150;
     const highSodium = nutrition.sodium_mg > 600;
     const highProtein = nutrition.protein_g > 20;
     const highFiber = nutrition.fiber_g > 5;
@@ -307,9 +298,6 @@ export const nutritionService = {
       summary += '膳食纤维充足，有助于肠道健康。';
     }
 
-    if (highCholesterol) {
-      summary += '注意：胆固醇含量偏高，建议适量食用。';
-    }
     if (highSodium) {
       summary += '注意：钠含量偏高，高血压人群需控制摄入量。';
     }

@@ -145,6 +145,27 @@ export const aiController = {
     await AIChatModel.deleteAllByUserId(req.user.id);
     sendSuccess(res, null, '对话历史已清空');
   },
+
+  /**
+   * AI 查询食物营养数据
+   * POST /api/ai/food-search
+   *
+   * 用户在校准模式输入任意食物名称，后端调用 AI 返回该食物每100g的营养数据
+   */
+  async searchFood(req: Request, res: Response): Promise<void> {
+    if (!req.user) {
+      throw new AppError('未登录', 401);
+    }
+
+    const { food_name } = req.body;
+    if (!food_name || typeof food_name !== 'string' || food_name.trim().length === 0) {
+      throw new AppError('食物名称不能为空', 422);
+    }
+
+    const result = await aiService.searchFoodNutrition(food_name.trim());
+
+    sendSuccess(res, result, '食物营养查询成功');
+  },
 };
 
 export { chatSchema };

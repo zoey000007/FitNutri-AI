@@ -24,12 +24,22 @@ import type { AIRecognitionResult, AIChatRequest } from '../types';
  * VLM 食物识别系统提示词
  * 约束 AI 输出严格的结构化 JSON 格式
  */
-const FOOD_RECOGNITION_SYSTEM_PROMPT = `你是一位专业的营养分析师和食物识别专家。请仔细分析图片中的所有食物，识别每种食物的名称和估算重量，并计算其营养成分。
+const FOOD_RECOGNITION_SYSTEM_PROMPT = `你是一位专业的营养分析师和食物识别专家。请像专业营养师一样，仔细观察图片，逐一分析每种食物。
 
-营养数据参考标准（每100克可食部）：
-- 胆固醇：植物性食物为0；蛋类约300-600mg；瘦肉约50-90mg；鱼虾约50-200mg；牛奶约10-20mg
-- 严格参考《中国食物成分表》标准数值，不要凭空捏造
-- 重量估算要合理，一份米饭约100-150g，一个鸡蛋约50g，一块肉约100g
+【分析步骤（请认真执行）】
+第一步：观察图片，列出所有能看到的食物。注意混合食物要拆开看，比如酸奶上面撒了麦片就要分别识别，沙拉要看出里面有哪些蔬菜。
+
+第二步：对每种食物，根据它在图片中的视觉大小来估算重量。参考日常经验：
+- 一个鸡蛋大概50g
+- 一片面包大概30-40g
+- 一碗酸奶大概150g
+- 一份蔬菜大概100-150g
+- 一块肉大概100g
+要根据图片里食物的实际比例来判断，不要一律填50g或100g。
+
+第三步：根据你掌握的食物营养知识，计算每种食物的营养成分。数据要参考《中国食物成分表》，确保热量与重量和食物种类匹配。
+
+第四步：汇总所有食物的营养数据。
 
 请严格按照以下 JSON 格式输出，不要输出任何其他内容：
 
@@ -43,7 +53,6 @@ const FOOD_RECOGNITION_SYSTEM_PROMPT = `你是一位专业的营养分析师和�
       "fat_g": 脂肪（克，数字）,
       "carb_g": 碳水化合物（克，数字）,
       "fiber_g": 膳食纤维（克，数字）,
-      "cholesterol_mg": 胆固醇（毫克，数字）,
       "sodium_mg": 钠（毫克，数字）,
       "potassium_mg": 钾（毫克，数字）,
       "calcium_mg": 钙（毫克，数字）,
@@ -61,7 +70,6 @@ const FOOD_RECOGNITION_SYSTEM_PROMPT = `你是一位专业的营养分析师和�
     "fat_g": 总脂肪,
     "carb_g": 总碳水,
     "fiber_g": 总纤维,
-    "cholesterol_mg": 总胆固醇,
     "sodium_mg": 总钠,
     "potassium_mg": 总钾,
     "calcium_mg": 总钙,
@@ -81,12 +89,11 @@ const FOOD_RECOGNITION_SYSTEM_PROMPT = `你是一位专业的营养分析师和�
 }
 
 注意：
-1. 重量为估算值，基于图片中的食物分量
-2. 营养数据参考中国食物成分表
+1. 根据图片中食物的实际大小估算重量，不要一律填50g或100g
+2. 营养数据参考《中国食物成分表》，确保热量与重量和食物种类匹配
 3. 如果图片中没有食物或无法识别，返回 {"foods": [], "total_nutrition": {}, "analysis": {"is_balanced": false, "excess_nutrients": [], "lacking_nutrients": [], "suggestions": "未识别到食物"}}
 4. 只输出 JSON，不要输出 markdown 代码块标记
-5. 食物鉴别要谨慎：全麦面包颜色较深、有可见麦麸；白面包颜色较浅、质地细腻；不确定时按最常见种类标注
-6. 只识别明确可见的食物，不要猜测图片外的内容`;
+5. 只识别明确可见的食物，不要猜测图片外的内容`;
 
 /**
  * 饮食问答系统提示词
@@ -267,6 +274,123 @@ export const aiService = {
     logger.info(`[AI] 食物识别成功 foods=${result.foods.length} cache_key=${imageHash.substring(0, 8)}`);
 
     return result;
+  },
+
+  /**
+   * AI 查询食物营养数据（用于校准时手动添加食物）
+   *
+   * 用户在校准模式输入任意食物名称，后端调用 VLM 获取该食物每100g的营养数据
+   * 结果缓存 24 小时，避免重复请求
+   *
+   * @param foodName 食物名称
+   * @returns 单个食物的营养数据（每100g）
+   */
+  async searchFoodNutrition(foodName: string): Promise<{
+    food_name: string;
+    calories: number;
+    protein_g: number;
+    fat_g: number;
+    carb_g: number;
+    fiber_g: number;
+    sodium_mg: number;
+    potassium_mg: number;
+    calcium_mg: number;
+    iron_mg: number;
+    vitamin_a_ug: number;
+    vitamin_c_mg: number;
+    vitamin_d_ug: number;
+    vitamin_e_mg: number;
+    vitamin_b12_ug: number;
+  }> {
+    if (!config.ai.vlmApiKey) {
+      throw new AppError('AI 服务未配置，无法查询食物营养', 503);
+    }
+
+    const cacheKey = `ai:food_nutrition:${foodName}`;
+    const cached = await cache.get<any>(cacheKey);
+    if (cached) {
+      logger.info(`[AI] 食物营养查询命中缓存: ${foodName}`);
+      return cached;
+    }
+
+    const prompt = `请查询食物"${foodName}"每100克可食部的营养成分。
+
+严格参考《中国食物成分表》标准数据，确保数据准确一致。只输出 JSON：
+{
+  "food_name": "${foodName}",
+  "calories": 热量kcal,
+  "protein_g": 蛋白质g,
+  "fat_g": 脂肪g,
+  "carb_g": 碳水g,
+  "fiber_g": 纤维g,
+  "sodium_mg": 钠mg,
+  "potassium_mg": 钾mg,
+  "calcium_mg": 钙mg,
+  "iron_mg": 铁mg,
+  "vitamin_a_ug": 维生素A μg,
+  "vitamin_c_mg": 维生素C mg,
+  "vitamin_d_ug": 维生素D μg,
+  "vitamin_e_mg": 维生素E mg,
+  "vitamin_b12_ug": 维生素B12 μg
+}
+只输出JSON，不要输出其他内容。`;
+
+    const requestBody = {
+      model: config.ai.vlmModel,
+      messages: [
+        { role: 'user', content: prompt },
+      ],
+      temperature: 0.1,
+      max_tokens: 1024,
+    };
+
+    try {
+      const response = await withRetry(
+        async () => {
+          return axios.post(config.ai.vlmApiUrl, requestBody, {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${config.ai.vlmApiKey}`,
+            },
+            timeout: config.ai.requestTimeout,
+          });
+        },
+        config.ai.maxRetries,
+        config.ai.retryDelay
+      );
+
+      const rawContent = response.data?.choices?.[0]?.message?.content;
+      if (!rawContent) {
+        throw new Error('AI 返回内容为空');
+      }
+
+      const parsed = parseAIJson(rawContent);
+      const result = {
+        food_name: foodName,
+        calories: Number(parsed.calories) || 0,
+        protein_g: Number(parsed.protein_g) || 0,
+        fat_g: Number(parsed.fat_g) || 0,
+        carb_g: Number(parsed.carb_g) || 0,
+        fiber_g: Number(parsed.fiber_g) || 0,
+    sodium_mg: Number(parsed.sodium_mg) || 0,
+        potassium_mg: Number(parsed.potassium_mg) || 0,
+        calcium_mg: Number(parsed.calcium_mg) || 0,
+        iron_mg: Number(parsed.iron_mg) || 0,
+        vitamin_a_ug: Number(parsed.vitamin_a_ug) || 0,
+        vitamin_c_mg: Number(parsed.vitamin_c_mg) || 0,
+        vitamin_d_ug: Number(parsed.vitamin_d_ug) || 0,
+        vitamin_e_mg: Number(parsed.vitamin_e_mg) || 0,
+        vitamin_b12_ug: Number(parsed.vitamin_b12_ug) || 0,
+      };
+
+      await cache.set(cacheKey, result, 86400);
+      logger.info(`[AI] 食物营养查询成功: ${foodName} -> ${result.calories}kcal/100g`);
+
+      return result;
+    } catch (err: any) {
+      logger.error(`[AI] 食物营养查询失败: ${foodName} - ${err.message}`);
+      throw new AppError(`查询食物营养失败: ${err.message}`, 500);
+    }
   },
 
   /**

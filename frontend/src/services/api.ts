@@ -234,6 +234,14 @@ export const aiApi = {
     const res = await api.delete<ApiResponse<null>>('/ai/history');
     return res.data;
   },
+
+  // AI 查询食物营养数据（校准时手动添加任意食物）
+  searchFood: async (foodName: string) => {
+    const res = await api.post<ApiResponse<any>>('/ai/food-search', {
+      food_name: foodName,
+    });
+    return res.data;
+  },
 };
 
 export default api;

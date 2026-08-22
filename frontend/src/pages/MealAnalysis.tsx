@@ -6,7 +6,7 @@
  *   - 常见食物快速添加：内置30+常见食物营养数据
  *   - 重量调整后自动按比例重新计算营养
  */
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Camera,
@@ -25,8 +25,10 @@ import {
   Search,
   Save,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { useMealStore } from '../store/mealStore';
+import { aiApi } from '../services/api';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import ImageUploader from '../components/ImageUploader';
@@ -54,6 +56,8 @@ export default function MealAnalysis() {
   const [showAddFood, setShowAddFood] = useState(false);
   const [foodSearch, setFoodSearch] = useState('');
   const [addWeight, setAddWeight] = useState(100);
+  const [aiSearching, setAiSearching] = useState(false);
+  const [aiResult, setAiResult] = useState<Omit<FoodItem, 'estimated_weight_g'> | null>(null);
 
   // 过滤常见食物
   const filteredFoods = useMemo(() => {
@@ -62,6 +66,21 @@ export default function MealAnalysis() {
       f.food_name.toLowerCase().includes(foodSearch.toLowerCase())
     ).slice(0, 20);
   }, [foodSearch]);
+
+  // 输入食物名时自动触发 AI 查询（防抖 800ms）
+  useEffect(() => {
+    const name = foodSearch.trim();
+    if (!name || !showAddFood) return;
+    // 如果常见食物列表已有匹配，不自动触发 AI
+    if (filteredFoods.length > 0 && filteredFoods.some(f => f.food_name === name)) return;
+
+    const timer = setTimeout(() => {
+      handleAiSearch();
+    }, 800);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foodSearch, showAddFood]);
 
   const handleRecognize = async () => {
     if (!selectedFile) return;
@@ -108,7 +127,6 @@ export default function MealAnalysis() {
         fat_g: Number((food.fat_g * ratio).toFixed(1)),
         carb_g: Number((food.carb_g * ratio).toFixed(1)),
         fiber_g: Number((food.fiber_g * ratio).toFixed(1)),
-        cholesterol_mg: Number((food.cholesterol_mg * ratio).toFixed(1)),
         sodium_mg: Number((food.sodium_mg * ratio).toFixed(1)),
         potassium_mg: Number((food.potassium_mg * ratio).toFixed(1)),
         calcium_mg: Number((food.calcium_mg * ratio).toFixed(1)),
@@ -149,7 +167,6 @@ export default function MealAnalysis() {
       fat_g: Number((food.fat_g * ratio).toFixed(1)),
       carb_g: Number((food.carb_g * ratio).toFixed(1)),
       fiber_g: Number((food.fiber_g * ratio).toFixed(1)),
-      cholesterol_mg: Number((food.cholesterol_mg * ratio).toFixed(1)),
       sodium_mg: Number((food.sodium_mg * ratio).toFixed(1)),
       potassium_mg: Number((food.potassium_mg * ratio).toFixed(1)),
       calcium_mg: Number((food.calcium_mg * ratio).toFixed(1)),
@@ -164,6 +181,102 @@ export default function MealAnalysis() {
     toast.success(`已添加 ${food.food_name} (${weight}g)`);
     setShowAddFood(false);
     setFoodSearch('');
+    setAiResult(null);
+  };
+
+  // 手动添加任意食物（自动先查 AI 获取营养数据，失败则加 0）
+  const handleManualAdd = async () => {
+    const name = foodSearch.trim();
+    if (!name) {
+      toast.error('请输入食物名称');
+      return;
+    }
+
+    // 如果已有 AI 查询结果，直接使用
+    if (aiResult) {
+      addCommonFood(aiResult);
+      return;
+    }
+
+    // 没有 AI 结果，先查一次
+    setAiSearching(true);
+    try {
+      const data = await aiApi.searchFood(name);
+      if (data) {
+        const food: Omit<FoodItem, 'estimated_weight_g'> = {
+          food_name: data.food_name || name,
+          calories: Number(data.calories) || 0,
+          protein_g: Number(data.protein_g) || 0,
+          fat_g: Number(data.fat_g) || 0,
+          carb_g: Number(data.carb_g) || 0,
+          fiber_g: Number(data.fiber_g) || 0,
+          sodium_mg: Number(data.sodium_mg) || 0,
+          potassium_mg: Number(data.potassium_mg) || 0,
+          calcium_mg: Number(data.calcium_mg) || 0,
+          iron_mg: Number(data.iron_mg) || 0,
+          vitamin_a_ug: Number(data.vitamin_a_ug) || 0,
+          vitamin_c_mg: Number(data.vitamin_c_mg) || 0,
+          vitamin_d_ug: Number(data.vitamin_d_ug) || 0,
+          vitamin_e_mg: Number(data.vitamin_e_mg) || 0,
+          vitamin_b12_ug: Number(data.vitamin_b12_ug) || 0,
+        };
+        addCommonFood(food);
+      } else {
+        // AI 返回空，仍然添加（营养为 0）
+        addCommonFood({ food_name: name, calories: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, iron_mg: 0, vitamin_a_ug: 0, vitamin_c_mg: 0, vitamin_d_ug: 0, vitamin_e_mg: 0, vitamin_b12_ug: 0 });
+      }
+    } catch {
+      // AI 查询失败，仍然添加（营养为 0，用户可在列表中编辑）
+      addCommonFood({ food_name: name, calories: 0, protein_g: 0, fat_g: 0, carb_g: 0, fiber_g: 0, sodium_mg: 0, potassium_mg: 0, calcium_mg: 0, iron_mg: 0, vitamin_a_ug: 0, vitamin_c_mg: 0, vitamin_d_ug: 0, vitamin_e_mg: 0, vitamin_b12_ug: 0 });
+      toast.success(`已添加 ${name}，营养数据可在列表中手动修改`);
+    } finally {
+      setAiSearching(false);
+    }
+  };
+
+  // AI 查询任意食物营养
+  const handleAiSearch = async () => {
+    const name = foodSearch.trim();
+    if (!name) {
+      toast.error('请输入食物名称');
+      return;
+    }
+    setAiSearching(true);
+    setAiResult(null);
+    try {
+      const data = await aiApi.searchFood(name);
+      if (data) {
+        setAiResult({
+          food_name: data.food_name || name,
+          calories: Number(data.calories) || 0,
+          protein_g: Number(data.protein_g) || 0,
+          fat_g: Number(data.fat_g) || 0,
+          carb_g: Number(data.carb_g) || 0,
+          fiber_g: Number(data.fiber_g) || 0,
+          sodium_mg: Number(data.sodium_mg) || 0,
+          potassium_mg: Number(data.potassium_mg) || 0,
+          calcium_mg: Number(data.calcium_mg) || 0,
+          iron_mg: Number(data.iron_mg) || 0,
+          vitamin_a_ug: Number(data.vitamin_a_ug) || 0,
+          vitamin_c_mg: Number(data.vitamin_c_mg) || 0,
+          vitamin_d_ug: Number(data.vitamin_d_ug) || 0,
+          vitamin_e_mg: Number(data.vitamin_e_mg) || 0,
+          vitamin_b12_ug: Number(data.vitamin_b12_ug) || 0,
+        });
+      }
+    } catch (err: any) {
+      // AI 查询失败时提示用户可直接添加
+      toast.error(`AI查询失败，可直接点击"直接添加"按钮添加`);
+    } finally {
+      setAiSearching(false);
+    }
+  };
+
+  // 关闭添加食物弹窗时重置状态
+  const closeAddFood = () => {
+    setShowAddFood(false);
+    setFoodSearch('');
+    setAiResult(null);
   };
 
   // 计算校准后的营养汇总
@@ -533,30 +646,42 @@ export default function MealAnalysis() {
       {/* 添加食物弹窗 */}
       {showAddFood && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-dark-900 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col animate-fade-in">
+          <div className="bg-white dark:bg-dark-900 rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col animate-fade-in">
             {/* 弹窗头部 */}
             <div className="flex items-center justify-between p-4 border-b border-dark-100 dark:border-dark-800">
               <h3 className="font-bold text-dark-800 dark:text-white">添加食物</h3>
               <button
-                onClick={() => setShowAddFood(false)}
+                onClick={closeAddFood}
                 className="p-1.5 rounded-lg text-dark-400 hover:bg-dark-100 dark:hover:bg-dark-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* 搜索框 */}
+            {/* 搜索框 + AI查询按钮 */}
             <div className="p-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dark-400" />
-                <input
-                  type="text"
-                  value={foodSearch}
-                  onChange={(e) => setFoodSearch(e.target.value)}
-                  placeholder="搜索食物名称..."
-                  className="input-base pl-9"
-                  autoFocus
-                />
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dark-400" />
+                  <input
+                    type="text"
+                    value={foodSearch}
+                    onChange={(e) => setFoodSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && foodSearch.trim()) handleAiSearch(); }}
+                    placeholder="输入任意食物名称，如：火鸡面、辣子鸡"
+                    className="input-base pl-9"
+                    autoFocus
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  onClick={handleAiSearch}
+                  loading={aiSearching}
+                  disabled={!foodSearch.trim()}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  AI查询
+                </Button>
               </div>
               <div className="flex items-center gap-2 mt-3">
                 <span className="text-sm text-dark-500">重量：</span>
@@ -568,28 +693,88 @@ export default function MealAnalysis() {
                   min="1"
                 />
                 <span className="text-sm text-dark-400">g</span>
+                <div className="flex-1" />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleManualAdd}
+                  loading={aiSearching}
+                  disabled={!foodSearch.trim() || aiSearching}
+                  className="ml-auto"
+                >
+                  <Plus className="h-4 w-4" />
+                  直接添加
+                </Button>
               </div>
             </div>
 
             {/* 食物列表 */}
             <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2">
-              {filteredFoods.length === 0 ? (
-                <p className="text-center text-sm text-dark-400 py-8">未找到匹配的食物</p>
-              ) : (
-                filteredFoods.map((food, idx) => (
+              {/* AI 查询结果 */}
+              {aiResult && (
+                <div className="p-3 rounded-xl bg-mint-50 dark:bg-mint-900/20 border border-mint-300 dark:border-mint-700/50">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <Sparkles className="h-3.5 w-3.5 text-mint-600 dark:text-mint-400" />
+                    <span className="text-xs font-medium text-mint-700 dark:text-mint-300">AI 查询结果</span>
+                  </div>
                   <button
-                    key={idx}
-                    onClick={() => addCommonFood(food)}
-                    className="w-full p-3 rounded-xl bg-dark-50 dark:bg-dark-850 hover:bg-mint-50 dark:hover:bg-mint-900/20 text-left transition-colors"
+                    onClick={() => addCommonFood(aiResult)}
+                    className="w-full text-left hover:opacity-80 transition-opacity"
                   >
                     <p className="text-sm font-medium text-dark-700 dark:text-dark-200 mb-1">
-                      {food.food_name}
+                      {aiResult.food_name}（点击添加）
                     </p>
                     <p className="text-xs text-dark-400">
-                      每100g · {food.calories}kcal · 蛋白{food.protein_g}g · 碳水{food.carb_g}g
+                      每100g · {aiResult.calories}kcal · 蛋白{aiResult.protein_g}g · 碳水{aiResult.carb_g}g
                     </p>
                   </button>
-                ))
+                </div>
+              )}
+
+              {/* 分隔线（AI结果和常见食物之间） */}
+              {aiResult && filteredFoods.length > 0 && (
+                <div className="pt-2 pb-1">
+                  <p className="text-xs text-dark-400 font-medium">常见食物</p>
+                </div>
+              )}
+
+              {/* 常见食物列表 */}
+              {filteredFoods.map((food, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => addCommonFood(food)}
+                  className="w-full p-3 rounded-xl bg-dark-50 dark:bg-dark-850 hover:bg-mint-50 dark:hover:bg-mint-900/20 text-left transition-colors"
+                >
+                  <p className="text-sm font-medium text-dark-700 dark:text-dark-200 mb-1">
+                    {food.food_name}
+                  </p>
+                  <p className="text-xs text-dark-400">
+                    每100g · {food.calories}kcal · 蛋白{food.protein_g}g · 碳水{food.carb_g}g
+                  </p>
+                </button>
+              ))}
+
+              {/* 空状态 */}
+              {!aiResult && filteredFoods.length === 0 && !aiSearching && foodSearch.trim() && (
+                <div className="text-center py-8">
+                  <p className="text-sm text-dark-400 mb-3">未在常见食物库中找到，点击下方按钮直接添加</p>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={handleManualAdd}
+                  >
+                    <Plus className="h-4 w-4" />
+                    直接添加"{foodSearch.trim()}"
+                  </Button>
+                </div>
+              )}
+
+              {/* AI 查询中 */}
+              {aiSearching && !aiResult && (
+                <div className="text-center py-8">
+                  <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-mint-500 border-t-transparent" />
+                  <p className="text-sm text-dark-400 mt-2">AI 查询中...</p>
+                </div>
               )}
             </div>
           </div>

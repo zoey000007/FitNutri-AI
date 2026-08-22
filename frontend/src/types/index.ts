@@ -9,7 +9,6 @@ export interface NutritionData {
   fat_g: number;
   carb_g: number;
   fiber_g: number;
-  cholesterol_mg: number;
   sodium_mg: number;
   potassium_mg: number;
   calcium_mg: number;
@@ -49,7 +48,6 @@ export interface Meal {
   total_fat_g: number;
   total_carb_g: number;
   total_fiber_g: number;
-  total_cholesterol_mg: number;
   total_sodium_mg: number;
   total_potassium_mg: number;
   total_calcium_mg: number;

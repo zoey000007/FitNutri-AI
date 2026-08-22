@@ -106,7 +106,6 @@ export function calculateDailyQuota(profile: UserProfile): DailyQuota {
  */
 export const NUTRIENT_DRI: Record<string, { name: string; unit: string; daily_value: number; male?: number; female?: number }> = {
   fiber_g: { name: '膳食纤维', unit: 'g', daily_value: 25 },
-  cholesterol_mg: { name: '胆固醇', unit: 'mg', daily_value: 300 }, // 上限
   sodium_mg: { name: '钠', unit: 'mg', daily_value: 2000 },
   potassium_mg: { name: '钾', unit: 'mg', daily_value: 2000 },
   calcium_mg: { name: '钙', unit: 'mg', daily_value: 800 },

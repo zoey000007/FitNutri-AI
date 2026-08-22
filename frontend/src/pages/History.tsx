@@ -257,7 +257,6 @@ export default function History() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 { key: 'total_fiber_g', label: '膳食纤维' },
-                { key: 'total_cholesterol_mg', label: '胆固醇' },
                 { key: 'total_sodium_mg', label: '钠' },
                 { key: 'total_potassium_mg', label: '钾' },
                 { key: 'total_calcium_mg', label: '钙' },
